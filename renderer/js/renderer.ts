@@ -6,6 +6,7 @@
 import type { AppState, AppDebugInterface, ThemeMode, TapConfig, BackendMessage, AgentProviderMetadata } from '../types/global';
 
 // 应用状态
+import { initializeCompanion } from './companion.js';
 const appState: AppState = {
   initialized: false,
   modelLoaded: false,
@@ -65,7 +66,9 @@ const ERROR_MESSAGE_DURATION_MS = 5000;
  * 切换UI显示/隐藏
  */
 function toggleUI(): void {
+  if(isUIVisible && document.body.classList.contains('companion')) return;
   isUIVisible = !isUIVisible;
+  document.body.classList.toggle('pet-only',!isUIVisible);
   
   const topBar = document.getElementById('top-bar');
   const bottomBar = document.getElementById('bottom-bar');
@@ -128,6 +131,7 @@ async function initializeApp(): Promise<void> {
     // 3. 初始化国际化
     window.logger.info('初始化国际化...');
     await window.i18nManager.initialize();
+    initializeCompanion();
     window.logger.info('国际化初始化成功');
 
     // 3. 初始化主题
@@ -269,7 +273,7 @@ async function initializeApp(): Promise<void> {
  */
 function setupEventListeners(): void {
   // 交互区域点击事件
-  const interactionArea = document.getElementById('interaction-area');
+  const interactionArea = document.getElementById('live2d-canvas');
   
   if (!interactionArea) {
     window.logger.error('交互区域元素未找到');
@@ -420,6 +424,7 @@ function setupWindowControls(): void {
  * 显示插件管理面板
  */
 function showPluginsPanel(): void {
+  if(!isUIVisible) toggleUI();
   const pluginsPanel = document.getElementById('plugins-panel');
   if (pluginsPanel) {
     pluginsPanel.classList.add('show');
@@ -456,6 +461,7 @@ let agentStatusTimer: number | null = null;
  * 显示 Agent 管理面板
  */
 function showAgentPanel(): void {
+  if(!isUIVisible) toggleUI();
   const agentPanel = document.getElementById('agent-panel');
   if (!agentPanel) return;
 
@@ -2433,6 +2439,7 @@ function updateAgentButtonVisibility(): void {
  * 显示对话窗口
  */
 function showChatWindow(): void {
+  if(!isUIVisible) toggleUI();
   const chatWindow = document.getElementById('chat-window');
   if (chatWindow) {
     chatWindow.classList.remove('hidden');
@@ -3357,6 +3364,7 @@ let personalityEditorId: string | null = null;
  * 显示设置面板
  */
 async function showSettingsPanel(): Promise<void> {
+  if(!isUIVisible) toggleUI();
   const panel = document.getElementById('settings-panel');
   if (!panel) return;
 
@@ -4262,6 +4270,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initializeSettingsPanel();
   initializeChatWindow();
   initializeApp();
+  window.electronAPI.onRevealPetUI(()=>{if(!isUIVisible)toggleUI();});
 
   // 监听来自主进程的设置打开请求
   window.electronAPI.onOpenSettings(() => {

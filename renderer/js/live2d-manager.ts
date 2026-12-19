@@ -13,6 +13,7 @@ import type {
   ParamMapConfig
 } from '../types/global';
 import type { Application } from 'pixi.js';
+import {followPetOutline} from './pet-shape.js';
 
 // pixi-live2d-display 通过全局脚本加载（lib/pixi-live2d-cubism4.min.js）
 // 运行时可通过 PIXI.live2d.Live2DModel 访问
@@ -30,11 +31,6 @@ class Live2DManager implements ILive2DManager {
   public currentMotion: string | null;
   public currentExpression: string | null;
   public initialized: boolean;
-  private isDragging: boolean = false;
-  private dragStartX: number = 0;
-  private dragStartY: number = 0;
-  private modelStartX: number = 0;
-  private modelStartY: number = 0;
   private originalModelBounds: { width: number; height: number } | null = null;
   private userScale: number = 1.0; // 用户自定义缩放倍数
   
@@ -85,6 +81,8 @@ class Live2DManager implements ILive2DManager {
       throw new Error(`Canvas element with id "${canvasId}" not found`);
     }
     this.canvas = canvas;
+    this.setupDragging();
+    this.setupWheelZoom();
     this.app = null;
     this.model = null;
     this.currentMotion = null;
@@ -204,6 +202,7 @@ class Live2DManager implements ILive2DManager {
       }
 
       // 监听窗口大小变化
+      this.app!.renderer.on('postrender',followPetOutline(this.canvas));
       this.setupResizeHandler();
 
       window.logger?.info('Live2D初始化成功', { width, height, dpr });
@@ -283,11 +282,7 @@ class Live2DManager implements ILive2DManager {
         // 调整模型位置和大小
         this.adjustModelTransform();
         
-        // 设置拖动功能（同时处理点击）
-        this.setupDragging(live2dModel);
-        
-        // 设置滚轮缩放功能
-        this.setupWheelZoom();
+        live2dModel.eventMode = 'static';
       }
       
       // 加载参数映射表（在提取模型信息之前，确保 mappedParameters 能被包含）
@@ -356,60 +351,46 @@ class Live2DManager implements ILive2DManager {
   /**
    * 设置模型拖动功能
    */
-  private setupDragging(model: any): void {
-    const dragThreshold = 3; // 拖动阈值
-    let hasMoved = false;
-    
-    // 启用交互
-    model.interactive = true;
-    model.eventMode = 'static';
-    this.canvas.style.cursor = 'grab';
-
-    // 直接在整个 canvas 上处理拖动，不做碰撞检测
-    this.canvas.addEventListener('mousedown', (event: MouseEvent) => {
-      if (!this.model) return;
-      
-      this.isDragging = true;
-      hasMoved = false;
-      this.dragStartX = event.clientX;
-      this.dragStartY = event.clientY;
-      
-      const m = this.model as any;
-      this.modelStartX = m.x;
-      this.modelStartY = m.y;
-      this.canvas.style.cursor = 'grabbing';
-      event.preventDefault();
+  private setupDragging(): void {
+    const canvas=this.canvas;
+    let grab:{id:number;x:number;y:number}|undefined;
+    let moved=false;
+    const finish=()=>{
+      if(!grab)return;
+      const {id}=grab;
+      grab=undefined;
+      if(canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      canvas.classList.remove('pet-grabbed');
+      window.electronAPI.dragPetWindow('end',0,0);
+    };
+    canvas.addEventListener('pointerdown',event=>{
+      moved=false;
+      if(event.button!==0 || !event.isPrimary || !this.model || grab ||
+        document.body.classList.contains('companion')) return;
+      grab={id:event.pointerId,x:event.screenX,y:event.screenY};
+      if(event.isTrusted) canvas.setPointerCapture(grab.id);
+      canvas.classList.add('pet-grabbed');
+      window.electronAPI.dragPetWindow('start',grab.x,grab.y);
     });
-
-    // 全局监听 mousemove
-    window.addEventListener('mousemove', (event: MouseEvent) => {
-      if (!this.isDragging || !this.model) return;
-      
-      const deltaX = event.clientX - this.dragStartX;
-      const deltaY = event.clientY - this.dragStartY;
-      const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-      
-      if (distance > dragThreshold) {
-        hasMoved = true;
-        const m = this.model as any;
-        m.x = this.modelStartX + deltaX;
-        m.y = this.modelStartY + deltaY;
-      }
+    canvas.addEventListener('pointermove',event=>{
+      if(!grab || event.pointerId!==grab.id) return;
+      if(!(event.buttons & 1)){finish();return;}
+      // Use screen coordinates: clientX/Y change as the window moves under the cursor.
+      if(!moved && Math.hypot(event.screenX-grab.x,event.screenY-grab.y)<=3) return;
+      moved=true;
+      window.electronAPI.dragPetWindow('move',event.screenX,event.screenY);
     });
-
-    // 全局监听 mouseup
-    window.addEventListener('mouseup', () => {
-      if (this.isDragging) {
-        this.isDragging = false;
-        this.canvas.style.cursor = 'grab';
-        
-        // 如果没有移动，触发点击事件
-        if (!hasMoved && this.model) {
-          window.logger?.debug('Live2D模型被点击');
-          // 可以在这里触发点击事件
-        }
-      }
-    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'] as const){
+      canvas.addEventListener(type,event=>{
+        if(grab?.id===event.pointerId) finish();
+      });
+    }
+    window.addEventListener('blur',finish);
+    for(const type of ['click','dblclick']){
+      canvas.addEventListener(type,event=>{
+        if(moved) event.stopImmediatePropagation();
+      },true);
+    }
   }
 
   /**
@@ -459,6 +440,14 @@ class Live2DManager implements ILive2DManager {
     // 居中显示（X轴中心，Y轴居中）
     model.x = canvasWidth / 2;
     model.y = canvasHeight / 2;
+    if (document.body.classList.contains('companion')) {
+      const wide = canvasWidth > canvasHeight;
+      const scale = Math.min(canvasWidth * (wide ? .57 : .94) / modelWidth,
+        canvasHeight * (wide ? 1.45 : .78) / modelHeight);
+      model.scale.set(scale);
+      model.x = canvasWidth * (wide ? .275 : .5);
+      model.y = scale * modelHeight / 2 + canvasHeight * .025;
+    }
     
     window.logger?.debug('Live2D模型位置调整', {
       originalSize: this.originalModelBounds,
@@ -476,6 +465,7 @@ class Live2DManager implements ILive2DManager {
    */
   private setupWheelZoom(): void {
     this.canvas.addEventListener('wheel', (event: WheelEvent) => {
+      if (document.body.classList.contains('companion')) return;
       event.preventDefault();
       
       if (!this.model) return;

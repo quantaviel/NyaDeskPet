@@ -430,6 +430,13 @@ function checkI18n() {
   const codeKeysMap = new Map(); // 文件路径 -> 键数组
   const allCodeKeys = new Set();
   const dynamicPrefixes = new Set(); // 收集动态模板字面量的前缀
+  // Main-process tray entries, notifications and calendar errors share the renderer dictionaries.
+  for (const file of getAllFiles(path.join(projectRoot, 'src'), ['.ts'])) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/\bcompanionText\(\s*['"]([\w.]+)['"]\s*\)/g)) {
+      allCodeKeys.add('companion.' + match[1]);
+    }
+  }
   
   codeFiles.forEach(filePath => {
     const keys = extractI18nKeysFromCode(filePath, dynamicPrefixes);

@@ -6,7 +6,15 @@ import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
  */
 
 // 暴露安全的 API 给渲染进程
+const agenda = {
+  audio:(fn:(id:string,audio:string|null)=>void)=>{
+    ipcRenderer.on('agenda-audio',(_,id,audio)=>fn(id,audio));
+  },
+  send:(op:string,value='',time=0)=>ipcRenderer.invoke('companion',op,value,time),
+  listen:(fn:(state:unknown)=>void)=>{ipcRenderer.on('companion-state',(_,state)=>fn(state));}
+};
 const electronAPI = {
+  agenda,
   // 窗口控制
   minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
   closeWindow: () => ipcRenderer.invoke('close-window'),
@@ -16,6 +24,9 @@ const electronAPI = {
   setIgnoreMouseEvents: (ignore: boolean, options?: { forward?: boolean }) => 
     ipcRenderer.invoke('set-ignore-mouse-events', ignore, options),
   getWindowPosition: () => ipcRenderer.invoke('get-window-position'),
+  onRevealPetUI:(callback:()=>void)=>{ipcRenderer.on('reveal-pet-ui',()=>callback());},
+  dragPetWindow: (phase:'start'|'move'|'end',x:number,y:number) =>
+    ipcRenderer.send('drag-pet-window',phase,x,y),
   getCursorScreenPoint: () => ipcRenderer.invoke('get-cursor-screen-point'),
   
   // 消息通信

@@ -13,6 +13,9 @@ import { commandRegistry } from './agent/commands';
 import { mcpManager } from './agent/mcp-client';
 import { toolManager } from './agent/tools';
 import { skillManager } from './agent/skills';
+import { attachCompanion, installCompanion, openAgenda, setCompanion } from './companion';
+import { companionText } from './companion-locale';
+
 
 // GPU 优化：添加命令行开关以提高 Windows + NVIDIA 显卡的稳定性
 // 这些开关可以缓解 GPU 进程相关的错误（如 command_buffer_proxy_impl 错误）
@@ -82,9 +85,11 @@ const agentServer = new AgentServer({ port: 8765 });
 let backendMode: 'builtin' | 'custom' = 'builtin';
 
 function createWindow(): void {
+  isUIVisible=true;
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   
   mainWindow = new BrowserWindow({
+    show: false,
     width: 400,
     height: 600,
     minWidth: 300,
@@ -107,6 +112,8 @@ function createWindow(): void {
     }
   });
 
+  attachCompanion(mainWindow);
+  mainWindow.once('ready-to-show',()=>mainWindow?.showInactive());
   mainWindow.loadFile('renderer/index.html');
   
   if (isDev) {
@@ -143,6 +150,10 @@ function updateTrayMenu(): void {
   const isWindowVisible = mainWindow?.isVisible() || false;
   
   const contextMenu = Menu.buildFromTemplate([
+    {label:companionText('tray'),click:openAgenda},
+    {label:companionText('enter'),click:()=>setCompanion(true)},
+    {label:companionText('compact'),click:()=>setCompanion(false)},
+    {type:'separator'},
     {
       label: isWindowVisible ? '隐藏宠物' : '显示宠物',
       click: () => {
@@ -176,7 +187,6 @@ function updateTrayMenu(): void {
         if (mainWindow) {
           mainWindow.show();
           mainWindow.webContents.send('toggle-ui');
-          isUIVisible = !isUIVisible;
           // 切换后更新菜单
           setTimeout(() => updateTrayMenu(), 100);
         }
@@ -380,6 +390,13 @@ app.whenReady().then(async () => {
     logger.error('Agent 插件管理器初始化失败:', error);
   }
 
+  const companion = installCompanion(() => mainWindow, agentServer.getHandler());
+  ipcMain.on('drag-pet-window', companion.drag);
+  ipcMain.handle('companion', async (event, op: string, value: string, time: number) => {
+    const result = await companion.handle(event, op, value, time);
+    if (op === 'state') updateTrayMenu();
+    return result;
+  });
   createWindow();
   createTray();
 
@@ -471,13 +488,14 @@ ipcMain.handle('toggle-window', () => {
 });
 
 ipcMain.handle('set-ignore-mouse-events', (_event: IpcMainInvokeEvent, ignore: boolean, options?: { forward?: boolean }) => {
-  mainWindow?.setIgnoreMouseEvents(ignore, options);
+  if (!isUIVisible && mainWindow?.webContents === _event.sender) mainWindow.setIgnoreMouseEvents(ignore, options);
 });
 
 // 更新UI状态（用于同步托盘菜单）
 ipcMain.on('ui-state-changed', (_event, state: { uiVisible?: boolean; chatOpen?: boolean }) => {
   if (state.uiVisible !== undefined) {
     isUIVisible = state.uiVisible;
+    mainWindow?.setIgnoreMouseEvents(!isUIVisible);
   }
   if (state.chatOpen !== undefined) {
     isChatOpen = state.chatOpen;

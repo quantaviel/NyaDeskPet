@@ -98,6 +98,7 @@ class I18nManager implements II18nManager {
     this.currentLocale = locale;
     localStorage.setItem(this.storageKey, locale);
     this.applyTranslations();
+    window.dispatchEvent(new Event('companion-locale'));
   }
 
   /**

@@ -548,3 +548,7 @@ Windows + NVIDIA 显卡可能出现 GPU 兼容性问题，已实施的优化：
 2. global.d.ts 定义接口和 `Window` 扩展
 3. index.html 引入编译后的 `.js`
 4. `renderer.ts` 初始化逻辑中启动
+
+日程功能通过 `src/main.ts` 注册 IPC，由 `src/preload.ts` 暴露 `window.electronAPI.agenda`。主进程的 `src/companion.ts` 管理窗口与提醒，`src/calendar.ts` 处理 Google 授权和只读同步。渲染进程的 `renderer/js/companion.ts` 负责日程面板和气泡，`reminder-playback.ts` 将播报与模型联动。OAuth 凭据仅由主进程处理。
+
+运行 `npm run test:companion` 编译并测试日历与播报逻辑。编译后可在图形桌面运行 `npx electron scripts/test-window-drag.cjs` 和 `npx electron scripts/test-companion.cjs --compact`。连接副屏后可将 `--compact` 换成 `--companion` 验证全屏布局。

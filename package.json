@@ -4,6 +4,9 @@
   "description": "跨平台 Live2D 桌面宠物应用",
   "main": "dist/main.js",
   "scripts": {
+    "compact": "npm run compile && electron . --compact",
+    "companion": "npm run compile && electron . --companion",
+    "test:companion": "npm run compile && node --test scripts/test-calendar.cjs scripts/test-reminder-voice.cjs",
     "postinstall": "electron-rebuild",
     "start": "npm run compile && electron .",
     "dev": "npm run compile:dev && electron . --dev",

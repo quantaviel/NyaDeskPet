@@ -14,7 +14,35 @@ export interface UpdateCheckResult {
 }
 
 // Electron API 类型
+export type AgendaItem = {
+  id: string;
+  title: string;
+  start: number;
+  end: number;
+  allDay?: boolean;
+  alarms: number[];
+};
+export type AgendaView = {
+  items: AgendaItem[];
+  active: boolean;
+  available: boolean;
+  panel: boolean;
+  busy: boolean;
+  line: string;
+  aiReminders: boolean;
+  voice: string;
+  speechId: string;
+  due?: { key: string; title: string };
+  connected: boolean;
+  synced?: number;
+  error: string;
+};
 export interface ElectronAPI {
+  agenda: {
+    send: (op:string, value?:string, time?:number)=>Promise<string | undefined>;
+    audio: (fn:(id:string,audio:string|null)=>void)=>void;
+    listen: (fn:(s:AgendaView)=>void)=>void;
+  };
   // 窗口控制
   minimizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;
@@ -23,6 +51,8 @@ export interface ElectronAPI {
   toggleWindow: () => Promise<void>;
   setIgnoreMouseEvents: (ignore: boolean, options?: { forward?: boolean }) => Promise<void>;
   getWindowPosition: () => Promise<{ x: number; y: number }>;
+  onRevealPetUI: (callback:()=>void)=>void;
+  dragPetWindow: (phase:'start'|'move'|'end',x:number,y:number)=>void;
   getCursorScreenPoint: () => Promise<{ x: number; y: number }>;
   
   // 消息通信

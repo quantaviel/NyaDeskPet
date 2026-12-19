@@ -1,4 +1,14 @@
 node_modules/
+# Local secrets, OAuth clients and personal calendar data
+.env
+.env.*
+!.env.example
+client_secret*.json
+credentials.json
+companion.json
+companion.json.tmp
+providers.json
+tts-providers.json
 dist/
 release/
 *.log
